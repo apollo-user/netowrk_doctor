@@ -599,6 +599,24 @@ fun SettingsScreen() {
             )
         }
 
+        Panel(title = "崩溃日志", subtitle = "release 包也能取到堆栈") {
+            val crashes = remember { crashFiles(ctx) }
+            if (crashes.isEmpty()) {
+                Text("无崩溃记录", style = MaterialTheme.typography.bodySmall, color = p.muted)
+            } else {
+                KV("最近一次", crashes.first().name, mono = true)
+                KV("共", "${crashes.size} 条")
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("分享最近一次", primary = true, onClick = { ToolCommon.share(ctx, crashes.first()) })
+                    Btn("全部删除", onClick = {
+                        crashes.forEach { it.delete() }
+                        msg = "崩溃日志已清空"
+                    })
+                }
+            }
+        }
+
         Panel(title = "性能建议") {
             Text(
                 "抓包、扫描、并发测试类功能会显著耗电，建议插电并避免长时间后台运行；Android 12+ 后台受限，切走会暂停前台服务。",
@@ -614,9 +632,17 @@ private fun dirSize(dir: File): Long {
     return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }
 
+/** 最近 3 条崩溃日志（由 NetDoctorApp 的全局 handler 落盘）。 */
+private fun crashFiles(ctx: android.content.Context): List<File> {
+    val dir = File(ctx.cacheDir, "crash")
+    if (!dir.exists()) return emptyList()
+    return dir.listFiles { f -> f.isFile && f.extension == "txt" }
+        ?.sortedByDescending { it.lastModified() }
+        ?.take(3) ?: emptyList()
+}
+
 @Suppress("DEPRECATION")
-private fun displayInfo(ctx: android.content.Context): Pair<String, Float> = try {
-    val dm = ctx.resources.displayMetrics
+private fun displayInfo(ctx: android.content.Context): Pair<String, Float> = try {    val dm = ctx.resources.displayMetrics
     val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
     val rate = wm.defaultDisplay.refreshRate
     val txt = "${dm.widthPixels} x ${dm.heightPixels}  (dp ${(dm.widthPixels / dm.density).toInt()} x ${(dm.heightPixels / dm.density).toInt()})"

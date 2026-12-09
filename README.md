@@ -5,6 +5,13 @@
 
 ## 更新日志
 
+### v1.0.4（2026-12-09）
+- **修复闪退**：网络健康「开始检测」时崩溃 `IndexOutOfBoundsException: Index 1 out of bounds for length 1`。
+  根因：`RadarChart` 里 `min(labels.size, values.size).coerceAtLeast(3)` 把维度数强行抬到 3，
+  而检测是逐项追加结果，第 1、2 项时列表长度不足 → `values[i]` 越界。现改为维度 <3 时渲染占位文案。
+- **新增崩溃日志落盘**：全局 `UncaughtExceptionHandler` 把堆栈写到 `cache/crash/crash_<时间>.txt`，
+  release 包也能拿到完整堆栈；「系统设置 → 崩溃日志」可直接分享最近一次，无需再开 logcat。
+
 ### v1.0.3（2026-12-09）
 - **修复**：顶栏与 Android 状态栏重叠。`targetSdk 35` 在 Android 15+ 强制 edge-to-edge，原实现未处理 insets；
   现在窗口底色铺满全屏（状态栏/导航栏区域仍是深色底），内容统一用 `WindowInsets.safeDrawing` 避让，

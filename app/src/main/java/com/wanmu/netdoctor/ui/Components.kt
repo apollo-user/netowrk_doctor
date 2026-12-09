@@ -581,8 +581,20 @@ fun BarChart(
 @Composable
 fun RadarChart(labels: List<String>, values: List<Float>, modifier: Modifier = Modifier, size: Int = 200) {
     val p = LocalPalette.current
+    // 维度不足时直接返回占位，不能 coerceAtLeast(3)——那会让 n 大于实际列表长度，
+    // 后续 values[i] 越界（网络健康逐项检测时就会命中，表现为检测中闪退）。
+    val n = min(labels.size, values.size)
+    if (n < 3) {
+        Box(modifier.fillMaxWidth().height(size.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "维度不足（当前 $n 项，至少 3 项）",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted
+            )
+        }
+        return
+    }
     Canvas(modifier.fillMaxWidth().height(size.dp)) {
-        val n = min(labels.size, values.size).coerceAtLeast(3)
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
         val r = min(cx, cy) * 0.72f
