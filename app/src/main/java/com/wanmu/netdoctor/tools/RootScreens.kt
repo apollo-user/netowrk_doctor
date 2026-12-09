@@ -44,11 +44,13 @@ import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
 import com.wanmu.netdoctor.ui.KV
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
 import com.wanmu.netdoctor.ui.Segmented
 import com.wanmu.netdoctor.ui.StatRow
+import com.wanmu.netdoctor.ui.rememberLongTask
 import com.wanmu.netdoctor.ui.TableView
 import com.wanmu.netdoctor.ui.ToolCommon
 import com.wanmu.netdoctor.ui.ToolScreen
@@ -261,7 +263,7 @@ fun DhcpScreen() {
     val scope = rememberCoroutineScope()
     val root = com.wanmu.netdoctor.ui.LocalRoot.current
     var running by remember { mutableStateOf(false) }
-    var iface by remember { mutableStateOf(NetState.basics(ctx).ip) }
+    var iface by remember { mutableStateOf(NetState.basics(ctx, IfaceStore.selectedName).ip) }
     val offers = remember { mutableStateListOf<Triple<String, String, String>>() }
     val logs = remember { mutableStateListOf<String>() }
 
@@ -720,7 +722,7 @@ fun SecurityScreen() {
             val patch = android.os.Build.VERSION.SECURITY_PATCH
             list.add("安全补丁" to (patch.ifBlank { "未知" }))
 
-            val b = NetState.basics(ctx)
+            val b = NetState.basics(ctx, IfaceStore.selectedName)
             list.add("当前网络" to (b.transport + " / " + b.ip.ifBlank { "无地址" }))
 
             val exposed = withContext(Dispatchers.IO) {
@@ -840,7 +842,7 @@ fun BaselineScreen() {
     val logs = remember { mutableStateListOf<String>() }
 
     fun snapshot(): String {
-        val b = NetState.basics(ctx)
+        val b = NetState.basics(ctx, IfaceStore.selectedName)
         val json = JSONObject()
         json.put("time", Fmt.dateTime())
         json.put("transport", b.transport)
@@ -908,12 +910,11 @@ fun CameraScreen() {
     val ctx = LocalContext.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
-    val basics = remember { NetState.basics(ctx) }
-    var cidr by remember {
-        val ip = basics.ip
+    var cidr by remember(IfaceStore.selectedName) {
+        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
         mutableStateOf(if (ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24")
     }
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     var progress by remember { mutableStateOf(0) }
     val found = remember { mutableStateListOf<List<String>>() }
     val logs = remember { mutableStateListOf<String>() }
@@ -921,9 +922,8 @@ fun CameraScreen() {
     var rtspPwd by remember { mutableStateOf("") }
 
     fun start() {
-        if (running) return
-        found.clear(); logs.clear(); running = true; progress = 0
-        scope.launch {
+        found.clear(); logs.clear(); progress = 0
+        task.start {
             try {
                 val hosts = Net.expandCidr(cidr)
                 logs.add("扫描 ${hosts.size} 个地址的 80/554/8000 …")
@@ -987,7 +987,14 @@ fun CameraScreen() {
     ToolScreen(
         title = "摄像头扫描",
         desc = "厂商指纹识别 · 已知凭据 RTSP 预览（不含批量升级/爆破）",
-        actions = { Btn(if (running) "扫描中…" else "开始扫描", onClick = { start() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始扫描", "停止扫描"),
+                onClick = { if (task.running) task.cancel() else start() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "扫描范围") {
             Field("网段", cidr, { cidr = it })

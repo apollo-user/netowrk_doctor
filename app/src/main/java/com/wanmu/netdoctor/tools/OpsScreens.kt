@@ -39,7 +39,9 @@ import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
 import com.wanmu.netdoctor.ui.FrameMeter
+import com.wanmu.netdoctor.ui.rememberLongTask
 import com.wanmu.netdoctor.ui.KV
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
@@ -88,7 +90,7 @@ fun TroubleshootScreen() {
         result.clear(); logs.clear()
         scope.launch {
             try {
-                val b = NetState.basics(ctx)
+                val b = NetState.basics(ctx, IfaceStore.selectedName)
                 logs.add("场景: ${scenarios[index].title}")
                 add("info", "网卡: ${b.transport} / ${b.ip.ifBlank { "无地址" }}")
                 when (index) {
@@ -237,18 +239,17 @@ fun PatrolScreen() {
     var ports by remember { mutableStateOf("80,443,22") }
     var timeoutMs by remember { mutableStateOf("1500") }
     var concurrency by remember { mutableStateOf("6") }
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     val rows = remember { mutableStateListOf<PatrolRow>() }
     val logs = remember { mutableStateListOf<String>() }
     var lastRun by remember { mutableStateOf(Prefs.str(ctx, "patrol_last", "")) }
 
     fun run() {
-        if (running) return
-        running = true; rows.clear(); logs.clear()
+        rows.clear(); logs.clear()
         val targets = targetsText.split("\n", ",", " ").map { it.trim() }.filter { it.isNotBlank() }.take(500)
         val portList = ports.split(",", " ").mapNotNull { it.trim().toIntOrNull() }
         val to = timeoutMs.toIntOrNull() ?: 1500
-        scope.launch {
+        task.start {
             try {
                 logs.add("开始巡检 ${targets.size} 个目标，端口 $portList")
                 for ((idx, t) in targets.withIndex()) {
@@ -290,8 +291,6 @@ fun PatrolScreen() {
                 logs.add("巡检完成：${rows.count { it.ok }}/${rows.size} 正常")
             } catch (e: Throwable) {
                 logs.add("异常: " + (e.message ?: ""))
-            } finally {
-                running = false
             }
         }
     }
@@ -311,7 +310,14 @@ fun PatrolScreen() {
     ToolScreen(
         title = "巡检任务",
         desc = "批量 ICMP/TCP/HTTP 巡检 · 与上次结果对比",
-        actions = { Btn(if (running) "巡检中…" else "开始巡检", onClick = { run() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始巡检", "停止巡检"),
+                onClick = { if (task.running) task.cancel() else run() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "巡检配置") {
             Field("巡检目标（每行一个，最多 500）", targetsText, { targetsText = it }, singleLine = false)
@@ -484,7 +490,7 @@ fun ReportScreen() {
                 generating = true
                 scope.launch {
                     try {
-                        val b = withContext(Dispatchers.IO) { NetState.basics(ctx) }
+                        val b = withContext(Dispatchers.IO) { NetState.basics(ctx, IfaceStore.selectedName) }
                         val info = withContext(Dispatchers.IO) { RootShell.deviceInfo() }
                         val tables = buildList {
                             add(Exporter.Table("设备信息", listOf("项目", "值"), info.map { listOf(it.key, it.value) }))

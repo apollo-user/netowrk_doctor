@@ -40,6 +40,7 @@ import com.wanmu.netdoctor.ui.Chip
 import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.KV
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
@@ -492,7 +493,7 @@ fun NetServiceScreen() {
                 Chip(if (running) "运行中" else "已停止", if (running) AppColors.ok else AppColors.muted)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    NetState.basics(ctx).ip.ifBlank { "无地址" } + ":" + port,
+                    NetState.basics(ctx, IfaceStore.selectedName).ip.ifBlank { "无地址" } + ":" + port,
                     style = MaterialTheme.typography.bodySmall,
                     color = p.text
                 )
@@ -537,7 +538,7 @@ fun AiAssistantScreen() {
         running = true; reply = ""; logs.clear()
         scope.launch {
             try {
-                val b = NetState.basics(ctx)
+                val b = NetState.basics(ctx, IfaceStore.selectedName)
                 val context = if (attach) {
                     "\n\n[本机上下文]\n连接方式: ${b.transport}\n本机IP: ${b.ip}\n网关: ${b.gateway}\nDNS: ${b.dns.joinToString(",")}\n" +
                         "WiFi: ${if (b.wifi.connected) b.wifi.ssid + " " + b.wifi.rssi + "dBm" else "未连接"}"

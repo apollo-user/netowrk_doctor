@@ -19,11 +19,12 @@ object NetState {
         val dns: List<String>,
         val wifi: Wifi.Link,
         val metered: Boolean,
+        val iface: String = "",
     ) {
         val gatewayOkText: String get() = gateway.ifBlank { "无" }
     }
 
-    fun basics(ctx: Context): Basics {
+    fun basics(ctx: Context, ifaceName: String? = null): Basics {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         var connected = false
         var transport = "无网络"
@@ -31,9 +32,13 @@ object NetState {
         var gateway = ""
         var dns: List<String> = emptyList()
         var metered = false
+        var iface = ""
         try {
             if (cm != null) {
-                val network = cm.activeNetwork
+                // 指定网卡时优先用它对应的网络；找不到再退回系统当前活动网络
+                val network = cm.allNetworks.firstOrNull { n ->
+                    ifaceName != null && cm.getLinkProperties(n)?.interfaceName == ifaceName
+                } ?: cm.activeNetwork
                 val caps = cm.getNetworkCapabilities(network)
                 if (caps != null) {
                     connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -48,14 +53,16 @@ object NetState {
                 }
                 val props = cm.getLinkProperties(network)
                 if (props != null) {
-                    ip = props.linkAddresses.firstOrNull()?.address?.hostAddress ?: ""
+                    iface = props.interfaceName ?: ""
+                    ip = props.linkAddresses.map { it.address }
+                        .firstOrNull { it is java.net.Inet4Address }?.hostAddress ?: ""
                     gateway = props.routes.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress ?: ""
                     dns = props.dnsServers.mapNotNull { it.hostAddress }
                 }
             }
         } catch (_: Throwable) {
         }
-        return Basics(connected, transport, ip, gateway, dns, Wifi.link(ctx), metered)
+        return Basics(connected, transport, ip, gateway, dns, Wifi.link(ctx), metered, iface)
     }
 
     fun cpuCores(): Int = Runtime.getRuntime().availableProcessors()

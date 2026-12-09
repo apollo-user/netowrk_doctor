@@ -33,6 +33,7 @@ import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
 import com.wanmu.netdoctor.ui.LineChart
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
@@ -41,6 +42,7 @@ import com.wanmu.netdoctor.ui.Series
 import com.wanmu.netdoctor.ui.StatRow
 import com.wanmu.netdoctor.ui.TableView
 import com.wanmu.netdoctor.ui.ToolScreen
+import com.wanmu.netdoctor.ui.rememberLongTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -64,6 +66,7 @@ fun SpeedWanScreen() {
     var custom by remember { mutableStateOf("") }
     var sizeMb by remember { mutableStateOf("25") }
     var running by remember { mutableStateOf(false) }
+    var cooling by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var downMbps by remember { mutableStateOf(0.0) }
     var upMbps by remember { mutableStateOf(0.0) }
@@ -83,18 +86,22 @@ fun SpeedWanScreen() {
         if (running) return
         downSeries.clear(); upSeries.clear(); logs.clear()
         running = true
+        cooling = true
+        scope.launch { delay(1000); cooling = false }
         job = scope.launch {
             try {
-                val url = when (node) {
-                    0 -> Speed.CF_DOWN + (sizeMb.toIntOrNull() ?: 25) * 1024 * 1024
-                    else -> custom.ifBlank { Speed.CF_DOWN + 10 * 1024 * 1024 }
-                }
-                log("节点: $url")
+                val mb = (sizeMb.toIntOrNull() ?: 25).coerceIn(1, 200)
+                val ep = Speed.ENDPOINTS.getOrNull(node)
+                val downUrl = ep?.downUrl?.invoke(mb) ?: custom.ifBlank { Speed.DEFAULT_DOMESTIC.downUrl(10) }
+                val upUrl = ep?.upUrl ?: Speed.DEFAULT_DOMESTIC.upUrl
+                val host = runCatching { java.net.URI(downUrl).host }.getOrNull() ?: "test.ustc.edu.cn"
+                log("节点: ${ep?.label ?: "自定义"} · $downUrl")
+                log("测速主机: $host")
 
                 stage = "测延迟…"
                 val rtts = mutableListOf<Double>()
                 repeat(6) {
-                    val t = withContext(Dispatchers.IO) { Net.tcpConnect("speed.cloudflare.com", 443, 3000) }
+                    val t = withContext(Dispatchers.IO) { Net.tcpConnect(host, 443, 3000) }
                     if (t >= 0) rtts.add(t)
                 }
                 latency = if (rtts.isEmpty()) -1.0 else rtts.average()
@@ -103,7 +110,7 @@ fun SpeedWanScreen() {
 
                 stage = "下行测速…"
                 val down = withContext(Dispatchers.IO) {
-                    Speed.download(url, maxBytes = (sizeMb.toIntOrNull() ?: 25) * 1024L * 1024L, durationMs = 12_000) { s ->
+                    Speed.download(downUrl, maxBytes = mb * 1024L * 1024L, durationMs = 12_000) { s ->
                         downSeries.add((s.bps / 125000.0).toFloat())
                     }
                 }
@@ -112,7 +119,7 @@ fun SpeedWanScreen() {
 
                 stage = "上行测速…"
                 val up = withContext(Dispatchers.IO) {
-                    Speed.upload(Speed.CF_UP, bytes = 8L * 1024 * 1024) { s ->
+                    Speed.upload(upUrl, bytes = 8L * 1024 * 1024) { s ->
                         upSeries.add((s.bps / 125000.0).toFloat())
                     }
                 }
@@ -132,12 +139,27 @@ fun SpeedWanScreen() {
         title = "外网测速",
         desc = "HTTP 下载/上传采样 · 带宽评估 · TCP 延迟与抖动",
         actions = {
-            Btn(if (running) "测速中…" else "开始测试", onClick = { start() }, primary = true, enabled = !running)
+            Btn(
+                if (running) "停止" else if (cooling) "启动中…" else "开始测试",
+                onClick = {
+                    if (running) { job?.cancel(); job = null; running = false }
+                    else if (!cooling) start()
+                },
+                primary = !running,
+                enabled = running || !cooling
+            )
         }
     ) {
-        Panel(title = "测速配置", subtitle = "默认使用 Cloudflare 公共节点") {
-            Segmented(listOf("Cloudflare", "自定义 URL"), node) { node = it }
-            if (node == 1) {
+        Panel(title = "测速配置", subtitle = "默认国内免费节点（中科大），Cloudflare 为国际备选") {
+            Segmented(Speed.ENDPOINTS.map { it.label } + "自定义 URL", node) { node = it }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "当前节点：" + (Speed.ENDPOINTS.getOrNull(node)?.let { it.label + "（" + it.region + "）" } ?: "自定义") +
+                    " · 下行 " + (Speed.ENDPOINTS.getOrNull(node)?.downUrl?.invoke(1) ?: "自定义 URL") ,
+                style = MaterialTheme.typography.labelSmall,
+                color = p.muted
+            )
+            if (node == Speed.ENDPOINTS.size) {
                 Spacer(Modifier.height(6.dp))
                 Field("下载 URL", custom, { custom = it }, placeholder = "https://.../file.bin")
             }
@@ -235,9 +257,14 @@ fun SpeedLanScreen() {
         running = true
         scope.launch {
             try {
-                val ss = ServerSocket(port)
+                val bindIp = IfaceStore.selected?.ipv4.orEmpty()
+                val ss = if (bindIp.isNotBlank()) {
+                    ServerSocket(port, 50, java.net.InetAddress.getByName(bindIp))
+                } else {
+                    ServerSocket(port)
+                }
                 serverSocket = ss
-                log("服务端已启动，监听 0.0.0.0:$port")
+                log("服务端已启动，监听 " + (if (bindIp.isNotBlank()) bindIp else "0.0.0.0") + ":$port")
                 while (running) {
                     val client = ss.accept()
                     log("客户端接入 ${client.inetAddress?.hostAddress}")
@@ -391,7 +418,7 @@ fun SpeedLanScreen() {
         Panel(title = "日志") { LogPanel(logs.toList()) }
 
         Panel(title = "本机地址", subtitle = "把这里显示的内网地址告诉对端") {
-            NetState.basics(ctx).let { b ->
+            NetState.basics(ctx, IfaceStore.selectedName).let { b ->
                 Text(b.ip.ifBlank { "未获取到 IPv4" }, style = MaterialTheme.typography.bodyMedium, color = p.text)
                 Text(if (b.transport == "WiFi") "WiFi: ${b.wifi.ssid}" else b.transport,
                     style = MaterialTheme.typography.labelSmall, color = p.muted)
@@ -430,7 +457,7 @@ fun SessionScreen() {
     var port by remember { mutableStateOf("80") }
     var threads by remember { mutableStateOf("100") }
     var total by remember { mutableStateOf("1000") }
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     var ok by remember { mutableStateOf(0) }
     var fail by remember { mutableStateOf(0) }
     var avgMs by remember { mutableStateOf(0.0) }
@@ -438,16 +465,15 @@ fun SessionScreen() {
     val logs = remember { mutableStateListOf<String>() }
 
     fun start() {
-        if (running) return
-        running = true; ok = 0; fail = 0; trend.clear(); logs.clear()
+        ok = 0; fail = 0; trend.clear(); logs.clear()
         val n = total.toIntOrNull() ?: 1000
         val th = (threads.toIntOrNull() ?: 100).coerceAtLeast(1)
         val p = port.toIntOrNull() ?: 80
-        scope.launch {
+        task.start {
             logs.add("开始并发连接：$host:$p，总 $n，并发 $th")
             val lat = java.util.Collections.synchronizedList(mutableListOf<Double>())
             var done = 0
-            while (done < n && running) {
+            while (done < n && task.running) {
                 val batch = minOf(th, n - done)
                 val jobs = (1..batch).map {
                     async(Dispatchers.IO) {
@@ -466,7 +492,6 @@ fun SessionScreen() {
                 if (trend.size > 120) trend.removeAt(0)
                 logs.add("进度 $done/$n 成功 $ok 失败 $fail 均延迟 ${Fmt.ms(avgMs)}")
             }
-            running = false
             logs.add("完成：成功 $ok 失败 $fail，成功率 ${if (ok + fail > 0) ok * 100 / (ok + fail) else 0}%")
         }
     }
@@ -474,7 +499,14 @@ fun SessionScreen() {
     ToolScreen(
         title = "会话测试",
         desc = "高并发 TCP 连接压测 · 成功/失败趋势",
-        actions = { Btn(if (running) "测试中…" else "开始测试", onClick = { start() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始测试", "停止测试"),
+                onClick = { if (task.running) task.cancel() else start() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "测试配置") {
             Field("目标主机", host, { host = it })

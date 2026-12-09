@@ -41,6 +41,7 @@ import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Gauge
 import com.wanmu.netdoctor.ui.KV
 import com.wanmu.netdoctor.ui.LineChart
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LocalRoot
 import com.wanmu.netdoctor.ui.LogPanel
@@ -51,6 +52,7 @@ import com.wanmu.netdoctor.ui.RadarChart
 import com.wanmu.netdoctor.ui.Series
 import com.wanmu.netdoctor.ui.StatRow
 import com.wanmu.netdoctor.ui.ToolScreen
+import com.wanmu.netdoctor.ui.rememberLongTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,7 +69,7 @@ fun WorkbenchScreen() {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
 
-    var basics by remember { mutableStateOf(NetState.basics(ctx)) }
+    var basics by remember { mutableStateOf(NetState.basics(ctx, IfaceStore.selectedName)) }
     var rxRate by remember { mutableStateOf(0.0) }
     var txRate by remember { mutableStateOf(0.0) }
     var rxTotal by remember { mutableStateOf(0L) }
@@ -87,7 +89,7 @@ fun WorkbenchScreen() {
 
     suspend fun check() {
         checking = true
-        val b = NetState.basics(ctx)
+        val b = NetState.basics(ctx, IfaceStore.selectedName)
         basics = b
         gatewayOk = if (b.gateway.isBlank()) false else withContext(Dispatchers.IO) {
             val r = Net.ping(b.gateway, count = 2, timeoutSec = 2)
@@ -340,8 +342,7 @@ private data class HealthItem(
 fun HealthScreen() {
     val ctx = LocalContext.current
     val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     val logs = remember { mutableStateListOf<String>() }
     val items = remember { mutableStateListOf<HealthItem>() }
     var score by remember { mutableStateOf(0) }
@@ -351,13 +352,12 @@ fun HealthScreen() {
         if (logs.size > 200) logs.removeAt(0)
     }
 
-    fun start() {
-        scope.launch {
-            running = true
+    suspend fun runBody() {
+        run {
             items.clear()
             logs.clear()
             score = 0
-            val b = NetState.basics(ctx)
+            val b = NetState.basics(ctx, IfaceStore.selectedName)
             log("开始综合检查，网络类型=${b.transport}")
 
             // 1 网卡状态 (10)
@@ -406,9 +406,13 @@ fun HealthScreen() {
             items.add(HealthItem("外网连接", 20, wanScore, if (t >= 0) "TCP 握手 ${Fmt.ms(t)}" else "443 不可达"))
             log("外网: ${if (t >= 0) Fmt.ms(t) else "不可达"}")
 
-            // 5 网络速度 (10)
+            // 5 网络速度 (10)：默认国内节点（中科大），不再写死 Cloudflare
             val bps = withContext(Dispatchers.IO) {
-                Speed.download(Speed.CF_DOWN + 1_000_000, maxBytes = 2L * 1024 * 1024, durationMs = 6000)
+                Speed.download(
+                    Speed.DEFAULT_DOMESTIC.downUrl(3),
+                    maxBytes = 3L * 1024 * 1024,
+                    durationMs = 6000
+                )
             }
             val speedScore = when {
                 bps <= 0 -> 0
@@ -436,7 +440,6 @@ fun HealthScreen() {
 
             score = items.sumOf { it.score }
             log("检查完成，综合评分 $score/100")
-            running = false
         }
     }
 
@@ -444,7 +447,12 @@ fun HealthScreen() {
         title = "网络健康",
         desc = "网卡 / 网关 / DNS / 外网 / 速度 / 链路 六项加权体检",
         actions = {
-            Btn(if (running) "检测中…" else "开始检测", onClick = { if (!running) start() }, primary = true)
+            Btn(
+                task.label("开始检测", "停止检测"),
+                onClick = { task.toggle { runBody() } },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
         }
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

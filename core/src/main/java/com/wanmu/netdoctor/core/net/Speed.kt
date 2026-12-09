@@ -24,9 +24,48 @@ object Speed {
             .build()
     }
 
-    /** Cloudflare 公共测速点，无需 key；国内网络可能受限，可换自定义 URL。 */
+    /** Cloudflare 公共测速点，无需 key；国内网络可能受限，作为「国际节点」保留。 */
     const val CF_DOWN = "https://speed.cloudflare.com/__down?bytes="
     const val CF_UP = "https://speed.cloudflare.com/__up"
+
+    /**
+     * 测速节点。默认走国内免费节点（中科大 / 南大 LibreSpeed 后端），
+     * Cloudflare 仅作为国际节点备选——它在大陆经常被限速甚至不可达。
+     *
+     * LibreSpeed 后端约定：
+     * - 下载：GET backend/garbage.php?ckSize=<MB 整数>，返回该 MB 数的随机数据
+     * - 上传：POST backend/empty.php，服务端丢弃请求体，用来测上行
+     */
+    data class Endpoint(
+        val label: String,
+        val region: String,
+        val downUrl: (mb: Int) -> String,
+        val upUrl: String,
+    )
+
+    val ENDPOINTS: List<Endpoint> = listOf(
+        Endpoint(
+            label = "中科大",
+            region = "国内",
+            downUrl = { mb -> "https://test.ustc.edu.cn/backend/garbage.php?ckSize=${mb.coerceAtLeast(1)}" },
+            upUrl = "https://test.ustc.edu.cn/backend/empty.php",
+        ),
+        Endpoint(
+            label = "南京大学",
+            region = "国内",
+            downUrl = { mb -> "https://test.nju.edu.cn/backend/garbage.php?ckSize=${mb.coerceAtLeast(1)}" },
+            upUrl = "https://test.nju.edu.cn/backend/empty.php",
+        ),
+        Endpoint(
+            label = "Cloudflare",
+            region = "国际",
+            downUrl = { mb -> CF_DOWN + (mb.coerceAtLeast(1) * 1024 * 1024) },
+            upUrl = CF_UP,
+        ),
+    )
+
+    /** 网络健康等内置探测用的默认节点（国内、小流量）。 */
+    val DEFAULT_DOMESTIC: Endpoint get() = ENDPOINTS[0]
 
     suspend fun download(
         url: String,

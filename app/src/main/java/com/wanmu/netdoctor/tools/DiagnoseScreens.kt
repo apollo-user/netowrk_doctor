@@ -39,6 +39,7 @@ import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
 import com.wanmu.netdoctor.ui.LineChart
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
@@ -47,6 +48,7 @@ import com.wanmu.netdoctor.ui.Series
 import com.wanmu.netdoctor.ui.StatRow
 import com.wanmu.netdoctor.ui.TableView
 import com.wanmu.netdoctor.ui.ToolScreen
+import com.wanmu.netdoctor.ui.rememberLongTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -195,7 +197,7 @@ fun PingScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("223.5.5.5" to "阿里 DNS", "8.8.8.8" to "Google", "网关" to "本机网关").forEach { (v, label) ->
                     Btn(label, onClick = {
-                        target = if (label == "本机网关") NetState.basics(ctx).gateway.ifBlank { "192.168.1.1" } else v
+                        target = if (label == "本机网关") NetState.basics(ctx, IfaceStore.selectedName).gateway.ifBlank { "192.168.1.1" } else v
                     })
                 }
             }
@@ -381,21 +383,20 @@ fun TraceScreen() {
 fun PortScanScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var target by remember { mutableStateOf(NetState.basics(ctx).gateway.ifBlank { "127.0.0.1" }) }
+    var target by remember { mutableStateOf(NetState.basics(ctx, IfaceStore.selectedName).gateway.ifBlank { "127.0.0.1" }) }
     var preset by remember { mutableStateOf(0) }
     var from by remember { mutableStateOf("1") }
     var to by remember { mutableStateOf("1024") }
     var threads by remember { mutableStateOf("128") }
     var timeout by remember { mutableStateOf("800") }
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     var progress by remember { mutableStateOf("") }
     val found = remember { mutableStateListOf<PortScan.Result>() }
     val logs = remember { mutableStateListOf<String>() }
 
     fun start() {
-        if (running) return
-        found.clear(); logs.clear(); running = true
-        scope.launch {
+        found.clear(); logs.clear()
+        task.start {
             try {
                 val ports = when (preset) {
                     0 -> PortScan.commonPorts()
@@ -418,14 +419,21 @@ fun PortScanScreen() {
                 logs.add(progress)
             } catch (e: Throwable) {
                 logs.add("异常: " + (e.message ?: ""))
-            } finally { running = false }
+            }
         }
     }
 
     ToolScreen(
         title = "端口扫描",
         desc = "TCP 端口探测 · Banner 服务识别 · 风险分级",
-        actions = { Btn(if (running) "扫描中…" else "开始扫描", onClick = { start() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始扫描", "停止扫描"),
+                onClick = { if (task.running) task.cancel() else start() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "扫描配置") {
             Field("目标", target, { target = it })
@@ -510,27 +518,25 @@ private data class Host(val ip: String, val mac: String, val vendor: String, val
 fun HostScanScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val basics = remember { NetState.basics(ctx) }
-    var cidr by remember {
-        val ip = basics.ip
+    var cidr by remember(IfaceStore.selectedName) {
+        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
         val base = if (ip.isNotBlank() && ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24"
         mutableStateOf(base)
     }
     var threads by remember { mutableStateOf("48") }
-    var running by remember { mutableStateOf(false) }
+    val task = rememberLongTask()
     var progress by remember { mutableStateOf(0) }
     val hosts = remember { mutableStateListOf<Host>() }
     val logs = remember { mutableStateListOf<String>() }
     var wolMac by remember { mutableStateOf("") }
 
     fun start() {
-        if (running) return
-        hosts.clear(); logs.clear(); running = true; progress = 0
-        scope.launch {
+        hosts.clear(); logs.clear(); progress = 0
+        task.start {
             try {
                 val list = Net.expandCidr(cidr)
                 logs.add("网段 $cidr 共 ${list.size} 个地址")
-                val gw = NetState.basics(ctx).gateway
+                val gw = NetState.basics(ctx, IfaceStore.selectedName).gateway
                 val arp = withContext(Dispatchers.IO) { Arp.primeAndRead(list, threads.toIntOrNull() ?: 48) }
                 logs.add("ARP 表命中 ${arp.size} 条")
                 arp.forEach { e ->
@@ -556,21 +562,28 @@ fun HostScanScreen() {
                 logs.add("完成，存活 ${hosts.size} 台")
             } catch (e: Throwable) {
                 logs.add("异常: " + (e.message ?: ""))
-            } finally { running = false }
+            }
         }
     }
 
     ToolScreen(
         title = "主机发现",
         desc = "Ping / TCP / ARP 探测 · MAC 厂商识别 · WOL 唤醒",
-        actions = { Btn(if (running) "扫描中…" else "开始扫描", onClick = { start() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始扫描", "停止扫描"),
+                onClick = { if (task.running) task.cancel() else start() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "扫描配置") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(2f)) { Field("网段", cidr, { cidr = it }) }
                 Box(Modifier.weight(1f)) { Field("线程", threads, { threads = it }, number = true) }
             }
-            if (running) {
+            if (task.running) {
                 Spacer(Modifier.height(6.dp))
                 Text("已探测 $progress 个地址", style = MaterialTheme.typography.labelSmall, color = AppColors.accent)
             }
@@ -650,21 +663,20 @@ private data class Conflict(val ip: String, val macs: List<String>, val verdict:
 fun IpConflictScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val basics = remember { NetState.basics(ctx) }
-    var cidr by remember {
-        val ip = basics.ip
+    var cidr by remember(IfaceStore.selectedName) {
+        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
         mutableStateOf(if (ip.isNotBlank() && ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24")
     }
     var running by remember { mutableStateOf(false) }
     val results = remember { mutableStateListOf<Conflict>() }
     val logs = remember { mutableStateListOf<String>() }
     var elapsed by remember { mutableStateOf(0L) }
+    val task = rememberLongTask()
 
     fun start() {
-        if (running) return
-        results.clear(); logs.clear(); running = true
+        results.clear(); logs.clear()
         val t0 = System.currentTimeMillis()
-        scope.launch {
+        task.start {
             try {
                 val list = Net.expandCidr(cidr)
                 logs.add("读取 ARP 表并探测 $cidr …")
@@ -695,14 +707,21 @@ fun IpConflictScreen() {
                 logs.add("完成：共 ${results.size} 条记录")
             } catch (e: Throwable) {
                 logs.add("异常: " + (e.message ?: ""))
-            } finally { running = false }
+            }
         }
     }
 
     ToolScreen(
         title = "IP 冲突检测",
         desc = "ARP 表联合探测 · 同 IP 多 MAC / 随机 MAC 告警",
-        actions = { Btn(if (running) "检测中…" else "开始检测", onClick = { start() }, primary = true, enabled = !running) }
+        actions = {
+            Btn(
+                task.label("开始检测", "停止检测"),
+                onClick = { if (task.running) task.cancel() else start() },
+                primary = !task.running,
+                enabled = task.enabledForToggle()
+            )
+        }
     ) {
         Panel(title = "配置范围") {
             Field("网段 / 范围", cidr, { cidr = it }, placeholder = "192.168.1.0/24")
