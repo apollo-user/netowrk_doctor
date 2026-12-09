@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# 临时产物
+.tools/
+.dsh/
+wanted/
+.secrets/
+*.zip
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
