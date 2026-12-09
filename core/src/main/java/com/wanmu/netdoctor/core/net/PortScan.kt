@@ -105,9 +105,10 @@ object PortScan {
                         s.soTimeout = if (port in bannerPorts) 900 else 350
                         val reader = BufferedReader(InputStreamReader(s.inputStream))
                         buildString {
-                            var ch: Int
                             var n = 0
-                            while (n < 512 && reader.read().also { ch = it } >= 0) {
+                            while (n < 512) {
+                                val ch = reader.read()
+                                if (ch < 0) break
                                 val c = ch.toChar()
                                 if (c == '\r' || c == '\n') break
                                 if (c.isISOControl()) break
