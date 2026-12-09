@@ -5,6 +5,11 @@
 
 ## 更新日志
 
+### v1.0.3（2026-12-09）
+- **修复**：顶栏与 Android 状态栏重叠。`targetSdk 35` 在 Android 15+ 强制 edge-to-edge，原实现未处理 insets；
+  现在窗口底色铺满全屏（状态栏/导航栏区域仍是深色底），内容统一用 `WindowInsets.safeDrawing` 避让，
+  并在 `MainActivity` 显式 `setDecorFitsSystemWindows(false)` + 状态栏浅色图标。
+
 ### v1.0.2（2026-12-09）
 - **高刷新率适配**：`MainActivity` 在 `setContent` 前主动设置 `preferredDisplayModeId` 为屏幕支持的最高刷新率模式。国产 ROM（小米/OPPO/vivo）默认把非游戏类应用钉在 60Hz，不显式申请就拿不到 120Hz。
 - **新增帧率探针**：系统设置 → 「显示与性能」，可看屏幕刷新率与实测平均/最低 fps，用来区分「高刷没生效」和「单帧太重」。

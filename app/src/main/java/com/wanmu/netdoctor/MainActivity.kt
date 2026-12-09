@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.wanmu.netdoctor.ui.AppShell
 import com.wanmu.netdoctor.ui.NetDoctorTheme
 
@@ -14,6 +16,13 @@ class MainActivity : ComponentActivity() {
         // 必须在 setContent 之前设置窗口显示模式，否则不生效
         applyMaxRefreshRate()
         super.onCreate(savedInstanceState)
+        // targetSdk 35 在 Android 15+ 强制 edge-to-edge：声明为不避让系统栏，
+        // 由 Compose 侧用 WindowInsets.safeDrawing 自己留出状态栏/导航栏空间。
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         setContent {
             NetDoctorTheme(dark = true) {
                 AppShell()

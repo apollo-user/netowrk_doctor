@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,7 +70,12 @@ fun AppShell() {
     }
 
     CompositionLocalProvider(LocalRoot provides rootState) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
+        // 底色铺满整个窗口（包括状态栏/导航栏区域），内容整体避开系统栏。
+        // targetSdk 35 在 Android 15+ 强制 edge-to-edge，不自己处理 insets 就会被状态栏盖住。
+        Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
             val wide = maxWidth >= 900.dp
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
@@ -116,6 +124,7 @@ fun AppShell() {
                     scope.launch { drawerState.close() }
                 }
             }
+            }
         }
     }
 }
@@ -142,7 +151,7 @@ private fun CompactTopBar(title: String, rootState: Boolean?, onMenu: () -> Unit
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = p.text)
-            Text("网络测试工具箱 V1.0.2", style = MaterialTheme.typography.labelSmall, color = p.muted)
+            Text("网络测试工具箱 V1.0.3", style = MaterialTheme.typography.labelSmall, color = p.muted)
         }
         RootBadge(rootState)
     }
@@ -179,7 +188,7 @@ fun Sidebar(
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text("网络测试工具箱", style = MaterialTheme.typography.titleMedium, color = p.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("V1.0.2", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                Text("V1.0.3", style = MaterialTheme.typography.labelSmall, color = p.muted)
                 Spacer(Modifier.width(8.dp))
                 RootBadge(rootState)
             }
