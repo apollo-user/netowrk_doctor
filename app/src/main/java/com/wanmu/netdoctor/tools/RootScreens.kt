@@ -978,8 +978,6 @@ fun CameraScreen() {
                 logs.add("完成，发现 ${found.size} 个疑似设备")
             } catch (e: Throwable) {
                 logs.add("异常: " + (e.message ?: ""))
-            } finally {
-                running = false
             }
         }
     }
@@ -998,7 +996,7 @@ fun CameraScreen() {
     ) {
         Panel(title = "扫描范围") {
             Field("网段", cidr, { cidr = it })
-            if (running) {
+            if (task.running) {
                 Spacer(Modifier.height(6.dp))
                 Text("已探测 $progress 个地址", style = MaterialTheme.typography.labelSmall, color = AppColors.accent)
             }
