@@ -3,6 +3,13 @@
 对标桌面版「网络测试工具箱 V9.2」的 42 个模块，在 Android 上重实现；优先使用 root 能力，
 无 root 时所有 Root 功能明确降级。构建全部在 GitHub Actions 上完成，本地不需要安装 SDK。
 
+## 更新日志
+
+### v1.0.1（2026-12-09）
+- **修复**：手机竖屏下侧边栏只能点按钮打开 → 改用 Material3 `ModalNavigationDrawer`，支持**从屏幕左缘右滑拉出**、右滑关闭、返回键关闭。
+- **修复**：滚动与切页卡顿 —— 去掉 `LogPanel`/`TableView` 内部与外层 `ToolScreen` 的**同向嵌套滚动容器**（嵌套 scroll 会显著抬高每帧测量成本并干扰手势分发），改为只渲染有限行并提示"导出查看全部"。
+- **提示**：debug 包（10 MB，带调试符号、可调试）在 Compose 下明显比 release 慢，日常请装 **release** 包。
+
 ## 构建
 
 CI 状态：**已通过**（run `48334371458`，commit `f30da80`），产物 `NetworkDoctor-debug-1.0.0.apk`（10 MB）

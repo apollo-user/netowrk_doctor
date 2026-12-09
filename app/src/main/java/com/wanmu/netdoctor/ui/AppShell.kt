@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,15 +21,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,6 +49,7 @@ import com.wanmu.netdoctor.tools.ToolCatalog
 import com.wanmu.netdoctor.tools.ToolGroup
 import com.wanmu.netdoctor.tools.ToolHost
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 val LocalRoot = staticCompositionLocalOf<Boolean?> { null }
@@ -53,8 +58,9 @@ val LocalRoot = staticCompositionLocalOf<Boolean?> { null }
 fun AppShell() {
     val ctx = LocalContext.current
     var current by remember { mutableStateOf(Tool.Workbench) }
-    var drawer by remember { mutableStateOf(false) }
     var rootState by remember { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
 
     LaunchedEffect(Unit) {
         rootState = withContext(Dispatchers.IO) { RootShell.isRooted() }
@@ -74,34 +80,40 @@ fun AppShell() {
                     Box(Modifier.weight(1f).fillMaxHeight()) { ToolHost(current) }
                 }
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    CompactTopBar(
-                        title = current.title,
-                        rootState = rootState,
-                        onMenu = { drawer = true },
-                    )
-                    Box(Modifier.weight(1f).fillMaxWidth()) { ToolHost(current) }
-                }
-                if (drawer) {
-                    BackHandler { drawer = false }
-                    Row(Modifier.fillMaxSize()) {
-                        Sidebar(
-                            current = current,
-                            rootState = rootState,
-                            modifier = Modifier.width(280.dp).fillMaxHeight(),
-                            onSelect = {
-                                current = it
-                                drawer = false
-                            },
-                        )
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .background(Color.Black.copy(alpha = 0.45f))
-                                .clickable { drawer = false }
-                        )
+                // Material3 抽屉：自带边缘滑动开合与硬件加速动画，替代手写遮罩。
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = true,
+                    scrimColor = Color.Black.copy(alpha = 0.5f),
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            modifier = Modifier.width(288.dp).fillMaxHeight(),
+                            drawerContainerColor = LocalPalette.current.bg,
+                            drawerContentColor = LocalPalette.current.text,
+                        ) {
+                            Sidebar(
+                                current = current,
+                                rootState = rootState,
+                                modifier = Modifier.fillMaxSize(),
+                                onSelect = {
+                                    current = it
+                                    scope.launch { drawerState.close() }
+                                },
+                            )
+                        }
                     }
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        CompactTopBar(
+                            title = current.title,
+                            rootState = rootState,
+                            onMenu = { scope.launch { drawerState.open() } },
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) { ToolHost(current) }
+                    }
+                }
+                BackHandler(enabled = drawerState.isOpen) {
+                    scope.launch { drawerState.close() }
                 }
             }
         }
@@ -130,7 +142,7 @@ private fun CompactTopBar(title: String, rootState: Boolean?, onMenu: () -> Unit
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = p.text)
-            Text("网络测试工具箱 V1.0", style = MaterialTheme.typography.labelSmall, color = p.muted)
+            Text("网络测试工具箱 V1.0.1", style = MaterialTheme.typography.labelSmall, color = p.muted)
         }
         RootBadge(rootState)
     }
@@ -167,7 +179,7 @@ fun Sidebar(
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text("网络测试工具箱", style = MaterialTheme.typography.titleMedium, color = p.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("V1.0", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                Text("V1.0.1", style = MaterialTheme.typography.labelSmall, color = p.muted)
                 Spacer(Modifier.width(8.dp))
                 RootBadge(rootState)
             }
@@ -194,7 +206,6 @@ fun Sidebar(
 
 @Composable
 private fun GroupHeader(group: ToolGroup) {
-    val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically

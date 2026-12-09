@@ -315,13 +315,18 @@ fun EmptyHint(text: String, height: Int = 120) {
     }
 }
 
+/**
+ * 日志面板。注意：外层 ToolScreen 已经是可滚动容器，这里不再嵌套 verticalScroll
+ * （嵌套同向滚动容器会让手势分发变复杂、并显著抬高每帧测量成本，是实测卡顿来源之一）。
+ * 只渲染最后 maxLines 行，其余用一行提示兜底；完整内容走「导出」。
+ */
 @Composable
-fun LogPanel(lines: List<String>, modifier: Modifier = Modifier, maxHeight: Int = 180) {
+fun LogPanel(lines: List<String>, modifier: Modifier = Modifier, maxHeight: Int = 180, maxLines: Int = 10) {
     val p = LocalPalette.current
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp, max = maxHeight.dp)
+            .heightIn(min = 56.dp, max = maxHeight.dp)
             .background(Color(0xFF080D18), RoundedCornerShape(8.dp))
             .border(1.dp, p.border, RoundedCornerShape(8.dp))
             .padding(8.dp)
@@ -329,13 +334,23 @@ fun LogPanel(lines: List<String>, modifier: Modifier = Modifier, maxHeight: Int 
         if (lines.isEmpty()) {
             Text("暂无日志", style = MaterialTheme.typography.bodySmall, color = p.muted)
         } else {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                lines.takeLast(300).forEach {
+            val shown = lines.takeLast(maxLines)
+            Column {
+                if (lines.size > maxLines) {
+                    Text(
+                        "… 仅显示最后 $maxLines 行 / 共 ${lines.size} 行",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted
+                    )
+                }
+                shown.forEach {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = p.text,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -343,8 +358,18 @@ fun LogPanel(lines: List<String>, modifier: Modifier = Modifier, maxHeight: Int 
     }
 }
 
+/**
+ * 表格。同样不内嵌滚动：只渲染前 maxRows 行，超出部分给提示。
+ * 需要翻看全部数据请用该页的「导出 CSV」。
+ */
 @Composable
-fun TableView(headers: List<String>, rows: List<List<String>>, weights: List<Float>? = null, maxHeight: Int = 320) {
+fun TableView(
+    headers: List<String>,
+    rows: List<List<String>>,
+    weights: List<Float>? = null,
+    maxHeight: Int = 320,
+    maxRows: Int = 12,
+) {
     val p = LocalPalette.current
     val w = weights ?: List(headers.size) { 1f }
     Column(
@@ -369,8 +394,8 @@ fun TableView(headers: List<String>, rows: List<List<String>>, weights: List<Flo
             }
         }
         HorizontalDivider(color = p.border)
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            rows.forEachIndexed { idx, r ->
+        Column {
+            rows.take(maxRows).forEachIndexed { idx, r ->
                 if (idx % 2 == 1) {
                     Row(Modifier.fillMaxWidth().background(Color(0x0A3B82F6)).padding(horizontal = 8.dp, vertical = 5.dp)) {
                         r.forEachIndexed { i, c ->
@@ -403,6 +428,13 @@ fun TableView(headers: List<String>, rows: List<List<String>>, weights: List<Flo
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     Text("暂无数据", style = MaterialTheme.typography.bodySmall, color = p.muted)
                 }
+            } else if (rows.size > maxRows) {
+                Text(
+                    "… 共 ${rows.size} 条，显示前 $maxRows 条（导出查看全部）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.muted,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }
