@@ -5,10 +5,21 @@
 
 ## 构建
 
+CI 状态：**已通过**（run `48334371458`，commit `f30da80`），产物 `NetworkDoctor-debug-1.0.0.apk`（10 MB）
+与 `NetworkDoctor-release-1.0.0.apk`（7.2 MB）。
+
 ```
 # 在 GitHub Actions 中自动构建（推荐）
 Actions → Android CI → 下载 artifact：NetworkDoctor-debug / NetworkDoctor-release
 ```
+
+构建链路要点（踩过的坑，勿改回去）：
+
+| 坑 | 现象 | 处理 |
+|---|---|---|
+| 仓库是 SHA-256 对象格式 | `actions/checkout` 报 `couldn't find remote ref <sha256>` | 改用按分支 `git clone --depth 1` |
+| `android-actions/setup-android@v3` | `Failed to find package 'tools'`（cmdline-tools 16 已移除该包） | 直接用 runner 预装 SDK 的 sdkmanager |
+| token 缺 `workflow` scope | workflow 文件推不上去（403） | token 需 Workflows: Read and write |
 
 本地构建（可选，需要自备 JDK 21 + Android SDK 35）：
 

@@ -19,6 +19,7 @@ captures/
 .dsh/
 wanted/
 .secrets/
+dist/
 *.zip
 *.log
 
