@@ -5,6 +5,21 @@
 
 ## 更新日志
 
+### v1.0.8（2026-12-10）
+- **修复国内测速节点全部不可用**（本机实测定位）：
+  - `test.ustc.edu.cn/backend/garbage.php` → **HTTP 500 + `not ustc`**，只对校内 IP 放行；
+  - `test.nju.edu.cn/backend/...` → **HTTP 200 但返回反爬 HTML**（"Making sure you're not a bot!"），
+    原代码把 3 KB 挑战页当流量，所以下行永远测不出来。
+- 节点改为**实测可用**的国内镜像大文件，并用 HTTP `Range` 精确取 N MB（不再白下整包）：
+  | 节点 | 地址 | 实测 |
+  |---|---|---|
+  | 腾讯云镜像（默认） | `mirrors.cloud.tencent.com/ubuntu/ls-lR.gz` | 16.8 MB/s |
+  | 中科大镜像 | `mirrors.ustc.edu.cn/ubuntu-releases/22.04/…iso` | 8.4 MB/s |
+  | 华为云镜像 | `mirrors.huaweicloud.com/ubuntu/ls-lR.gz` | 4.5 MB/s |
+  | Cloudflare（国际） | `speed.cloudflare.com/__down` + `/__up` | 唯一支持上行 |
+- 下载端新增**反爬页识别**：首字节是 `<` 判为无效并自动换下一个候选地址。
+- 国内镜像站没有上传接口，选国内节点时**只测下行**并在日志里说明；要测上行请切 Cloudflare。
+
 ### v1.0.7（2026-12-10）
 - **默认网段改为跟随所选网卡**：不再写死 `192.168.1.0/24`。`NetIfaces` 现在从 `LinkProperties` 取 IPv4 的
   `prefixLength`，按真实掩码推导网段（`IfaceStore.cidr`），所以手机热点 `/24`、企业网 `/23`、`/25` 都能算对。

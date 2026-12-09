@@ -92,11 +92,12 @@ fun SpeedWanScreen() {
             try {
                 val mb = (sizeMb.toIntOrNull() ?: 25).coerceIn(1, 200)
                 val ep = Speed.ENDPOINTS.getOrNull(node)
-                val downUrl = ep?.downUrl?.invoke(mb) ?: custom.ifBlank { Speed.DEFAULT_DOMESTIC.downUrl(10) }
-                val upUrl = ep?.upUrl ?: Speed.DEFAULT_DOMESTIC.upUrl
-                val host = runCatching { java.net.URI(downUrl).host }.getOrNull() ?: "test.ustc.edu.cn"
-                log("节点: ${ep?.label ?: "自定义"} · $downUrl")
-                log("测速主机: $host")
+                val candidates = ep?.urls?.invoke(mb)
+                    ?: listOf(custom.ifBlank { Speed.DEFAULT_DOMESTIC.urls(10).first() })
+                val useRange = ep?.useRange ?: false
+                val host = runCatching { java.net.URI(candidates.first()).host }.getOrNull() ?: "-"
+                log("节点: ${ep?.label ?: "自定义"} · ${candidates.first()}")
+                log("测速主机: $host · Range=" + useRange)
 
                 stage = "测延迟…"
                 val rtts = mutableListOf<Double>()
@@ -109,22 +110,36 @@ fun SpeedWanScreen() {
                 log("延迟 ${Fmt.ms(latency)} 抖动 ${Fmt.ms(jitter)}")
 
                 stage = "下行测速…"
-                val down = withContext(Dispatchers.IO) {
-                    Speed.download(downUrl, maxBytes = mb * 1024L * 1024L, durationMs = 12_000) { s ->
-                        downSeries.add((s.bps / 125000.0).toFloat())
+                var down = -1.0
+                for (url in candidates) {
+                    down = withContext(Dispatchers.IO) {
+                        Speed.download(
+                            url,
+                            maxBytes = mb * 1024L * 1024L,
+                            durationMs = 12_000,
+                            range = useRange
+                        ) { s -> downSeries.add((s.bps / 125000.0).toFloat()) }
                     }
+                    if (down > 0) break
+                    log("该地址不可用（可能是反爬页/403/超时），换下一个：" + url)
                 }
                 downMbps = if (down > 0) down * 8 / 1e6 else 0.0
                 log("下行 " + Fmt.mbps(if (down > 0) down else 0.0))
 
                 stage = "上行测速…"
-                val up = withContext(Dispatchers.IO) {
-                    Speed.upload(upUrl, bytes = 8L * 1024 * 1024) { s ->
-                        upSeries.add((s.bps / 125000.0).toFloat())
+                val upUrl = ep?.uploadUrl
+                if (upUrl == null) {
+                    upMbps = 0.0
+                    log("该节点没有上传接口（国内镜像站只提供下载），上行已跳过；需要测上行请选 Cloudflare")
+                } else {
+                    val up = withContext(Dispatchers.IO) {
+                        Speed.upload(upUrl, bytes = 8L * 1024 * 1024) { s ->
+                            upSeries.add((s.bps / 125000.0).toFloat())
+                        }
                     }
+                    upMbps = if (up > 0) up * 8 / 1e6 else 0.0
+                    log("上行 " + Fmt.mbps(if (up > 0) up else 0.0))
                 }
-                upMbps = if (up > 0) up * 8 / 1e6 else 0.0
-                log("上行 " + Fmt.mbps(if (up > 0) up else 0.0))
                 stage = "完成"
             } catch (e: Throwable) {
                 log("异常: " + (e.message ?: e.javaClass.simpleName))
@@ -155,7 +170,7 @@ fun SpeedWanScreen() {
             Spacer(Modifier.height(4.dp))
             Text(
                 "当前节点：" + (Speed.ENDPOINTS.getOrNull(node)?.let { it.label + "（" + it.region + "）" } ?: "自定义") +
-                    " · 下行 " + (Speed.ENDPOINTS.getOrNull(node)?.downUrl?.invoke(1) ?: "自定义 URL") ,
+                    " · 地址 " + (Speed.ENDPOINTS.getOrNull(node)?.urls?.invoke(1)?.first() ?: "自定义 URL") ,
                 style = MaterialTheme.typography.labelSmall,
                 color = p.muted
             )

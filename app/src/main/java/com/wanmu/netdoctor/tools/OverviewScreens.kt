@@ -409,9 +409,10 @@ fun HealthScreen() {
             // 5 网络速度 (10)：默认国内节点（中科大），不再写死 Cloudflare
             val bps = withContext(Dispatchers.IO) {
                 Speed.download(
-                    Speed.DEFAULT_DOMESTIC.downUrl(3),
+                    Speed.DEFAULT_DOMESTIC.urls(3).first(),
                     maxBytes = 3L * 1024 * 1024,
-                    durationMs = 6000
+                    durationMs = 6000,
+                    range = Speed.DEFAULT_DOMESTIC.useRange
                 )
             }
             val speedScore = when {
