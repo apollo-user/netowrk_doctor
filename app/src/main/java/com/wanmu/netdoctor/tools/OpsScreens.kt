@@ -38,6 +38,7 @@ import com.wanmu.netdoctor.ui.Chip
 import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
+import com.wanmu.netdoctor.ui.FrameMeter
 import com.wanmu.netdoctor.ui.KV
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
@@ -535,6 +536,8 @@ fun SettingsScreen() {
     val p = LocalPalette.current
     var cacheSize by remember { mutableStateOf(dirSize(File(ctx.cacheDir, "exports"))) }
     var msg by remember { mutableStateOf("") }
+    var measuring by remember { mutableStateOf(false) }
+    var fpsInfo by remember { mutableStateOf("") }
 
     fun refresh() {
         cacheSize = dirSize(File(ctx.cacheDir, "exports"))
@@ -568,6 +571,34 @@ fun SettingsScreen() {
             KV("批次 A/B/C", "${ToolCatalog.countA} / ${ToolCatalog.countB} / ${ToolCatalog.countC}")
         }
 
+        Panel(title = "显示与性能", subtitle = "用来判断卡顿是「没高刷」还是「单帧太重」") {
+            val dm = remember { displayInfo(ctx) }
+            KV("屏幕刷新率", if (dm.second > 0f) String.format("%.1f Hz", dm.second) else "未知")
+            KV("屏幕分辨率", dm.first)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(if (measuring) "测量中…" else "测 2 秒帧率", primary = true, enabled = !measuring, onClick = {
+                    measuring = true
+                    fpsInfo = "测量中，请保持在当前页面上下滑动…"
+                    FrameMeter.measure(2000) { avg, min, frames ->
+                        measuring = false
+                        fpsInfo = String.format("平均 %.1f fps · 最低 %.1f fps · 采样 %d 帧", avg, min, frames)
+                    }
+                })
+            }
+            if (fpsInfo.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(fpsInfo, style = MaterialTheme.typography.bodySmall, color = AppColors.accent)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "判读：屏幕 120Hz 但平均只有 ~60fps → 高刷没生效（v1.0.2 已主动申请最高显示模式）；" +
+                    "平均 ~120fps 但「最低」很低 → 存在掉帧尖峰，属于单帧渲染过重。",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted
+            )
+        }
+
         Panel(title = "性能建议") {
             Text(
                 "抓包、扫描、并发测试类功能会显著耗电，建议插电并避免长时间后台运行；Android 12+ 后台受限，切走会暂停前台服务。",
@@ -581,6 +612,17 @@ fun SettingsScreen() {
 private fun dirSize(dir: File): Long {
     if (!dir.exists()) return 0
     return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}
+
+@Suppress("DEPRECATION")
+private fun displayInfo(ctx: android.content.Context): Pair<String, Float> = try {
+    val dm = ctx.resources.displayMetrics
+    val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
+    val rate = wm.defaultDisplay.refreshRate
+    val txt = "${dm.widthPixels} x ${dm.heightPixels}  (dp ${(dm.widthPixels / dm.density).toInt()} x ${(dm.heightPixels / dm.density).toInt()})"
+    txt to rate
+} catch (_: Throwable) {
+    "未知" to 0f
 }
 
 // ===================================================================== 关于和支持

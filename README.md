@@ -5,6 +5,11 @@
 
 ## 更新日志
 
+### v1.0.2（2026-12-09）
+- **高刷新率适配**：`MainActivity` 在 `setContent` 前主动设置 `preferredDisplayModeId` 为屏幕支持的最高刷新率模式。国产 ROM（小米/OPPO/vivo）默认把非游戏类应用钉在 60Hz，不显式申请就拿不到 120Hz。
+- **新增帧率探针**：系统设置 → 「显示与性能」，可看屏幕刷新率与实测平均/最低 fps，用来区分「高刷没生效」和「单帧太重」。
+- 显式声明 `android:hardwareAccelerated="true"`。
+
 ### v1.0.1（2026-12-09）
 - **修复**：手机竖屏下侧边栏只能点按钮打开 → 改用 Material3 `ModalNavigationDrawer`，支持**从屏幕左缘右滑拉出**、右滑关闭、返回键关闭。
 - **修复**：滚动与切页卡顿 —— 去掉 `LogPanel`/`TableView` 内部与外层 `ToolScreen` 的**同向嵌套滚动容器**（嵌套 scroll 会显著抬高每帧测量成本并干扰手势分发），改为只渲染有限行并提示"导出查看全部"。
