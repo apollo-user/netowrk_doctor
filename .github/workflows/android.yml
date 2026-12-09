@@ -47,13 +47,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK platforms
+      - name: Install SDK platforms (use preinstalled SDK)
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          set -x
+          SDK_ROOT="${ANDROID_SDK_ROOT}"
+          SDKM=$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)
+          [ -z "$SDKM" ] && SDKM=$(command -v sdkmanager)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          ls "$SDK_ROOT/platforms"
 
       - name: Compile (debug)
         run: gradle :app:assembleDebug --no-daemon --stacktrace
