@@ -911,8 +911,7 @@ fun CameraScreen() {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     var cidr by remember(IfaceStore.selectedName) {
-        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
-        mutableStateOf(if (ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24")
+        mutableStateOf(IfaceStore.cidr)
     }
     val task = rememberLongTask()
     var progress by remember { mutableStateOf(0) }

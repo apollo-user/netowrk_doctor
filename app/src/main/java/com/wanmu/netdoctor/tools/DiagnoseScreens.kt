@@ -383,7 +383,9 @@ fun TraceScreen() {
 fun PortScanScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var target by remember { mutableStateOf(NetState.basics(ctx, IfaceStore.selectedName).gateway.ifBlank { "127.0.0.1" }) }
+    var target by remember(IfaceStore.selectedName) {
+        mutableStateOf(IfaceStore.gateway.ifBlank { IfaceStore.ipv4 })
+    }
     var preset by remember { mutableStateOf(0) }
     var from by remember { mutableStateOf("1") }
     var to by remember { mutableStateOf("1024") }
@@ -518,10 +520,9 @@ private data class Host(val ip: String, val mac: String, val vendor: String, val
 fun HostScanScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 默认网段 = 所选网卡的真实网段（按掩码推导，不写死 /24）
     var cidr by remember(IfaceStore.selectedName) {
-        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
-        val base = if (ip.isNotBlank() && ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24"
-        mutableStateOf(base)
+        mutableStateOf(IfaceStore.cidr)
     }
     var threads by remember { mutableStateOf("48") }
     val task = rememberLongTask()
@@ -664,8 +665,7 @@ fun IpConflictScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var cidr by remember(IfaceStore.selectedName) {
-        val ip = NetState.basics(ctx, IfaceStore.selectedName).ip
-        mutableStateOf(if (ip.isNotBlank() && ip.contains('.')) ip.substringBeforeLast('.') + ".0/24" else "192.168.1.0/24")
+        mutableStateOf(IfaceStore.cidr)
     }
     var running by remember { mutableStateOf(false) }
     val results = remember { mutableStateListOf<Conflict>() }

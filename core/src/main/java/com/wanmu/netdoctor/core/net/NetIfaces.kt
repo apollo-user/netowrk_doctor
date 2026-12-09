@@ -22,6 +22,8 @@ object NetIfaces {
         val type: String,
         val priority: Int,
         val ipv4: String,
+        val prefixLen: Int,
+        val cidr: String,
         val ipv6: String,
         val mac: String,
         val gateway: String,
@@ -58,8 +60,12 @@ object NetIfaces {
                 val caps = cm.getNetworkCapabilities(n) ?: return@forEach
                 val lp: LinkProperties = cm.getLinkProperties(n) ?: return@forEach
                 val name = lp.interfaceName ?: return@forEach
-                val v4 = lp.linkAddresses.map { it.address }
-                    .firstOrNull { it is Inet4Address }?.hostAddress ?: ""
+                val link4 = lp.linkAddresses.firstOrNull { it.address is Inet4Address }
+                val v4 = link4?.address?.hostAddress ?: ""
+                val plen = link4?.prefixLength ?: 0
+                val cidr = if (v4.isNotBlank() && plen in 1..32) Cidr.parse("$v4/$plen")?.let {
+                    Cidr.ipToString(it.network) + "/" + it.prefix
+                } ?: "" else ""
                 val v6 = lp.linkAddresses.map { it.address }
                     .firstOrNull { it is Inet6Address }?.hostAddress?.substringBefore('%') ?: ""
                 val gw = lp.routes.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress ?: ""
@@ -77,6 +83,8 @@ object NetIfaces {
                         type = typeOf(caps),
                         priority = priorityOf(caps),
                         ipv4 = v4,
+                        prefixLen = plen,
+                        cidr = cidr,
                         ipv6 = v6,
                         mac = mac,
                         gateway = gw,

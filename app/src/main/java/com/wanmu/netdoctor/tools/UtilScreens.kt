@@ -37,6 +37,7 @@ import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
 import com.wanmu.netdoctor.ui.KV
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
@@ -55,7 +56,9 @@ import org.json.JSONObject
 fun SubnetScreen() {
     val ctx = LocalContext.current
     val p = LocalPalette.current
-    var input by remember { mutableStateOf("192.168.6.0/24") }
+    var input by remember(IfaceStore.selectedName) {
+        mutableStateOf(IfaceStore.cidr.ifBlank { "" })
+    }
     var mode by remember { mutableStateOf(0) }
     var vlsmNeeds by remember { mutableStateOf("50,20,10,5") }
     var summaryList by remember { mutableStateOf("10.0.0.0/24,10.0.1.0/24") }

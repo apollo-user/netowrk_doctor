@@ -72,6 +72,19 @@ object IfaceStore {
 
     val ipOrDash: String
         get() = selected?.let { it.ipv4.ifBlank { it.ipv6.ifBlank { "无地址" } } } ?: "-"
+
+    /** 所选网卡对应的网段（按真实掩码推导，不假设 /24）。 */
+    val cidr: String
+        get() = selected?.cidr.orEmpty()
+
+    val ipv4: String
+        get() = selected?.ipv4.orEmpty()
+
+    val gateway: String
+        get() = selected?.gateway.orEmpty()
+
+    val dns: String
+        get() = selected?.dns?.firstOrNull().orEmpty()
 }
 
 @Composable

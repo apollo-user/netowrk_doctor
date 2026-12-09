@@ -235,7 +235,12 @@ fun PatrolScreen() {
     val ctx = LocalContext.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
-    var targetsText by remember { mutableStateOf("192.168.1.1\n223.5.5.5") }
+    var targetsText by remember(IfaceStore.selectedName) {
+        val gw = IfaceStore.gateway
+        val dns = IfaceStore.dns
+        val list = listOfNotNull(gw.takeIf { it.isNotBlank() }, dns.takeIf { it.isNotBlank() })
+        mutableStateOf(if (list.isEmpty()) "" else list.joinToString("\n"))
+    }
     var ports by remember { mutableStateOf("80,443,22") }
     var timeoutMs by remember { mutableStateOf("1500") }
     var concurrency by remember { mutableStateOf("6") }

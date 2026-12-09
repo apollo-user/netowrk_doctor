@@ -453,7 +453,7 @@ fun SpeedLanScreen() {
 fun SessionScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var host by remember { mutableStateOf("127.0.0.1") }
+    var host by remember(IfaceStore.selectedName) { mutableStateOf(IfaceStore.gateway.ifBlank { IfaceStore.ipv4.ifBlank { "127.0.0.1" } }) }
     var port by remember { mutableStateOf("80") }
     var threads by remember { mutableStateOf("100") }
     var total by remember { mutableStateOf("1000") }
