@@ -151,7 +151,7 @@ private fun CompactTopBar(title: String, rootState: Boolean?, onMenu: () -> Unit
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = p.text)
-            Text("网络测试工具箱 V1.0.8", style = MaterialTheme.typography.labelSmall, color = p.muted)
+            Text("网络测试工具箱 V1.0.9", style = MaterialTheme.typography.labelSmall, color = p.muted)
         }
         IfaceChip(compact = true)
         Spacer(Modifier.width(6.dp))
@@ -190,7 +190,7 @@ fun Sidebar(
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text("网络测试工具箱", style = MaterialTheme.typography.titleMedium, color = p.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("V1.0.8", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                Text("V1.0.9", style = MaterialTheme.typography.labelSmall, color = p.muted)
                 Spacer(Modifier.width(8.dp))
                 RootBadge(rootState)
             }

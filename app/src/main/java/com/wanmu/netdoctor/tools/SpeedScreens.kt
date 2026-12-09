@@ -25,6 +25,7 @@ import com.wanmu.netdoctor.core.export.Exporter
 import com.wanmu.netdoctor.core.net.Net
 import com.wanmu.netdoctor.core.net.NetState
 import com.wanmu.netdoctor.core.net.Speed
+import com.wanmu.netdoctor.core.net.SpeedtestNet
 import com.wanmu.netdoctor.core.util.Fmt
 import com.wanmu.netdoctor.ui.AppColors
 import com.wanmu.netdoctor.ui.Btn
@@ -62,6 +63,7 @@ fun SpeedWanScreen() {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
 
+    var source by remember { mutableStateOf(0) }   // 0 Speedtest.net / 1 国内镜像 / 2 自定义
     var node by remember { mutableStateOf(0) }
     var custom by remember { mutableStateOf("") }
     var sizeMb by remember { mutableStateOf("25") }
@@ -90,55 +92,95 @@ fun SpeedWanScreen() {
         scope.launch { delay(1000); cooling = false }
         job = scope.launch {
             try {
-                val mb = (sizeMb.toIntOrNull() ?: 25).coerceIn(1, 200)
-                val ep = Speed.ENDPOINTS.getOrNull(node)
-                val candidates = ep?.urls?.invoke(mb)
-                    ?: listOf(custom.ifBlank { Speed.DEFAULT_DOMESTIC.urls(10).first() })
-                val useRange = ep?.useRange ?: false
-                val host = runCatching { java.net.URI(candidates.first()).host }.getOrNull() ?: "-"
-                log("节点: ${ep?.label ?: "自定义"} · ${candidates.first()}")
-                log("测速主机: $host · Range=" + useRange)
-
-                stage = "测延迟…"
-                val rtts = mutableListOf<Double>()
-                repeat(6) {
-                    val t = withContext(Dispatchers.IO) { Net.tcpConnect(host, 443, 3000) }
-                    if (t >= 0) rtts.add(t)
-                }
-                latency = if (rtts.isEmpty()) -1.0 else rtts.average()
-                jitter = if (rtts.size >= 2) rtts.zipWithNext { a, b -> abs(a - b) }.average() else -1.0
-                log("延迟 ${Fmt.ms(latency)} 抖动 ${Fmt.ms(jitter)}")
-
-                stage = "下行测速…"
-                var down = -1.0
-                for (url in candidates) {
-                    down = withContext(Dispatchers.IO) {
-                        Speed.download(
-                            url,
-                            maxBytes = mb * 1024L * 1024L,
-                            durationMs = 12_000,
-                            range = useRange
-                        ) { s -> downSeries.add((s.bps / 125000.0).toFloat()) }
+                if (source == 0) {
+                    // ---- Speedtest.net 节点（非官方协议，自动选最近服务器） ----
+                    stage = "选择服务器…"
+                    log("拉取 Speedtest.net 服务器列表（按距离排序）…")
+                    val pick = withContext(Dispatchers.IO) { SpeedtestNet.pickNearest() }
+                    if (pick == null) {
+                        log("无法获取服务器列表（可能被网络阻断），请切到「国内镜像」或「自定义」")
+                        stage = "失败"
+                        return@launch
                     }
-                    if (down > 0) break
-                    log("该地址不可用（可能是反爬页/403/超时），换下一个：" + url)
-                }
-                downMbps = if (down > 0) down * 8 / 1e6 else 0.0
-                log("下行 " + Fmt.mbps(if (down > 0) down else 0.0))
+                    val (srv, lat) = pick
+                    log("服务器: " + srv.display)
+                    log("主机: " + srv.host + " · 上传端点: " + srv.url)
+                    latency = lat
+                    jitter = -1.0
+                    log("延迟 " + Fmt.ms(lat))
 
-                stage = "上行测速…"
-                val upUrl = ep?.uploadUrl
-                if (upUrl == null) {
-                    upMbps = 0.0
-                    log("该节点没有上传接口（国内镜像站只提供下载），上行已跳过；需要测上行请选 Cloudflare")
-                } else {
+                    stage = "下行测速…"
+                    val down = withContext(Dispatchers.IO) {
+                        SpeedtestNet.download(srv, 10_000) { _, bps ->
+                            downSeries.add((bps / 125000.0).toFloat())
+                        }
+                    }
+                    downMbps = if (down > 0) down * 8 / 1e6 else 0.0
+                    log("下行 " + Fmt.mbps(if (down > 0) down else 0.0))
+
+                    stage = "上行测速…"
                     val up = withContext(Dispatchers.IO) {
-                        Speed.upload(upUrl, bytes = 8L * 1024 * 1024) { s ->
-                            upSeries.add((s.bps / 125000.0).toFloat())
+                        SpeedtestNet.upload(srv, 10_000) { _, bps ->
+                            upSeries.add((bps / 125000.0).toFloat())
                         }
                     }
                     upMbps = if (up > 0) up * 8 / 1e6 else 0.0
                     log("上行 " + Fmt.mbps(if (up > 0) up else 0.0))
+                } else {
+                    // ---- 镜像源 / 自定义 URL ----
+                    val mb = (sizeMb.toIntOrNull() ?: 25).coerceIn(1, 200)
+                    val ep = if (source == 1) Speed.ENDPOINTS.getOrNull(node) else null
+                    val candidates = if (source == 2) {
+                        listOf(custom)
+                    } else {
+                        ep?.urls?.invoke(mb) ?: listOf(Speed.DEFAULT_DOMESTIC.urls(mb).first())
+                    }
+                    val useRange = ep?.useRange ?: false
+                    val host = runCatching { java.net.URI(candidates.first()).host }.getOrNull() ?: "-"
+                    log("节点: ${ep?.label ?: "自定义"} · ${candidates.first()}")
+                    log("测速主机: $host · Range=" + useRange)
+
+                    stage = "测延迟…"
+                    val rtts = mutableListOf<Double>()
+                    repeat(6) {
+                        val t = withContext(Dispatchers.IO) { Net.tcpConnect(host, 443, 3000) }
+                        if (t >= 0) rtts.add(t)
+                    }
+                    latency = if (rtts.isEmpty()) -1.0 else rtts.average()
+                    jitter = if (rtts.size >= 2) rtts.zipWithNext { a, b -> abs(a - b) }.average() else -1.0
+                    log("延迟 ${Fmt.ms(latency)} 抖动 ${Fmt.ms(jitter)}")
+
+                    stage = "下行测速…"
+                    var down = -1.0
+                    for (url in candidates) {
+                        down = withContext(Dispatchers.IO) {
+                            Speed.download(
+                                url,
+                                maxBytes = mb * 1024L * 1024L,
+                                durationMs = 12_000,
+                                range = useRange
+                            ) { s -> downSeries.add((s.bps / 125000.0).toFloat()) }
+                        }
+                        if (down > 0) break
+                        log("该地址不可用（反爬页/403/超时），换下一个：" + url)
+                    }
+                    downMbps = if (down > 0) down * 8 / 1e6 else 0.0
+                    log("下行 " + Fmt.mbps(if (down > 0) down else 0.0))
+
+                    stage = "上行测速…"
+                    val upUrl = ep?.uploadUrl
+                    if (upUrl == null) {
+                        upMbps = 0.0
+                        log("该节点没有上传接口（国内镜像站只提供下载），上行已跳过；要测上行请选 Speedtest.net 或 Cloudflare")
+                    } else {
+                        val up = withContext(Dispatchers.IO) {
+                            Speed.upload(upUrl, bytes = 8L * 1024 * 1024) { s ->
+                                upSeries.add((s.bps / 125000.0).toFloat())
+                            }
+                        }
+                        upMbps = if (up > 0) up * 8 / 1e6 else 0.0
+                        log("上行 " + Fmt.mbps(if (up > 0) up else 0.0))
+                    }
                 }
                 stage = "完成"
             } catch (e: Throwable) {
@@ -165,24 +207,40 @@ fun SpeedWanScreen() {
             )
         }
     ) {
-        Panel(title = "测速配置", subtitle = "默认国内免费节点（中科大），Cloudflare 为国际备选") {
-            Segmented(Speed.ENDPOINTS.map { it.label } + "自定义 URL", node) { node = it }
+        Panel(title = "测速配置", subtitle = "默认用 Speedtest.net 最近服务器；镜像源作为备用") {
+            Segmented(listOf("Speedtest.net", "国内镜像", "自定义 URL"), source) { source = it }
+            Spacer(Modifier.height(6.dp))
+            when (source) {
+                0 -> Text(
+                    "自动拉取 Speedtest.net 服务器列表，按距离选最近节点，再测下行/上行各 10 秒。" +
+                        "（官方 Ookla SDK 需商业授权，这里用同协议的公开服务器实现，结果口径一致）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.muted
+                )
+                1 -> Segmented(Speed.ENDPOINTS.map { it.label }, node) { node = it }
+                else -> { /* 自定义 URL 在下面输入 */ }
+            }
             Spacer(Modifier.height(4.dp))
             Text(
-                "当前节点：" + (Speed.ENDPOINTS.getOrNull(node)?.let { it.label + "（" + it.region + "）" } ?: "自定义") +
-                    " · 地址 " + (Speed.ENDPOINTS.getOrNull(node)?.urls?.invoke(1)?.first() ?: "自定义 URL") ,
+                when (source) {
+                    0 -> "当前：Speedtest.net 自动选点"
+                    1 -> "当前节点：" + (Speed.ENDPOINTS.getOrNull(node)?.let { it.label + "（" + it.region + "）" } ?: "-")
+                    else -> "当前：自定义 URL"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = p.muted
             )
-            if (node == Speed.ENDPOINTS.size) {
+            if (source == 2) {
                 Spacer(Modifier.height(6.dp))
                 Field("下载 URL", custom, { custom = it }, placeholder = "https://.../file.bin")
             }
-            Spacer(Modifier.height(6.dp))
-            Field("下载数据量 (MB)", sizeMb, { sizeMb = it }, number = true)
+            if (source != 0) {
+                Spacer(Modifier.height(6.dp))
+                Field("下载数据量 (MB)", sizeMb, { sizeMb = it }, number = true)
+            }
             Spacer(Modifier.height(6.dp))
             Text(
-                "说明：上行测速使用 Cloudflare __up 端点；国内网络对公共测速点可能限速，结果仅供参考。",
+                "说明：Speedtest.net 走其公开服务器（非官方 SDK）；镜像源只测下行；结果均受当前网络与节点负载影响。",
                 style = MaterialTheme.typography.labelSmall,
                 color = p.muted
             )

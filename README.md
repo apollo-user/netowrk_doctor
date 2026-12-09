@@ -5,6 +5,16 @@
 
 ## 更新日志
 
+### v1.0.9（2026-12-10）
+- **外网测速改为 Speedtest.net 节点（默认）**，不再依赖镜像站当主力。
+  - 官方 Ookla SDK 是**商业授权**（需 license key，且不从公开仓库分发，`developer.ookla.com` 在开发机不可达），
+    无法编入公开构建；改为按其**公开协议**实现，等价于 speedtest-cli 的做法，不需要 key。
+  - 流程：`speedtest.net/api/js/servers` 拉服务器列表 → 按 `distance` 选最近 → TCP 延迟 →
+    循环下载 `random4000x4000.jpg` 10 秒 → 反复 POST `upload.php` 10 秒（body 大小按实测速率自适应，避免慢上行被单个大请求卡死）。
+  - 本机实测（2026-12-10）：服务器列表 HTTP 200；下载 HTTP 200 返回真实图片流；上传 HTTP 200 成功回显字节数。
+  - 界面新增三选一：**Speedtest.net / 国内镜像 / 自定义 URL**；镜像源（腾讯云/中科大/华为云）保留为备用。
+- 说明：`fr.bmartel:jspeedtest` 虽在 Maven Central，但它只是通用 HTTP/FTP 吞吐测量，**不含 Speedtest 服务器选择与协议**，因此没有采用。
+
 ### v1.0.8（2026-12-10）
 - **修复国内测速节点全部不可用**（本机实测定位）：
   - `test.ustc.edu.cn/backend/garbage.php` → **HTTP 500 + `not ustc`**，只对校内 IP 放行；
