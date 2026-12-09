@@ -558,14 +558,11 @@ fun ConfigGenScreen() {
             Text(
                 "生成结果仅供参考，上机前请核对设备型号、软件版本与现有配置。本工具不包含任何自动下发/登录设备的能力。",
                 style = MaterialTheme.typography.bodySmall,
-                color = p.warnColor()
+                color = AppColors.warn
             )
         }
     }
 }
-
-@Composable
-private fun LocalPalette.warnColor() = AppColors.warn
 
 // ===================================================================== 本机设置
 

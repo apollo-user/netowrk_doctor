@@ -360,7 +360,7 @@ private fun buildDhcpDiscover(): ByteArray {
     var i = 240
     pkt[i++] = 53; pkt[i++] = 1; pkt[i++] = 1 // DHCP Discover
     pkt[i++] = 55; pkt[i++] = 3; pkt[i++] = 1; pkt[i++] = 3; pkt[i++] = 6
-    pkt[i++] = 255
+    pkt[i++] = 255.toByte()
     return pkt
 }
 

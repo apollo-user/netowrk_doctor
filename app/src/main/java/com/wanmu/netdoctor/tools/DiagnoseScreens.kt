@@ -49,6 +49,7 @@ import com.wanmu.netdoctor.ui.TableView
 import com.wanmu.netdoctor.ui.ToolScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -545,7 +546,7 @@ fun HostScanScreen() {
                 val candidates = list.filter { it !in known }
                 val extra = kotlinx.coroutines.coroutineScope {
                     candidates.map { ip ->
-                        kotlinx.coroutines.async(Dispatchers.IO) {
+                        async(Dispatchers.IO) {
                             val rtt = Net.tcpConnect(ip, 445, 400)
                             if (rtt >= 0) Host(ip, "", "未知厂商", "主机(TCP)", rtt) else null
                         }

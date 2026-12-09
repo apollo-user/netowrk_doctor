@@ -598,7 +598,7 @@ fun Gauge(percent: Float, label: String, modifier: Modifier = Modifier, size: In
     Box(modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 10.dp.toPx()
-            val r = (min(size.width, size.height) - stroke) / 2f
+            val r = (min(this.size.width, this.size.height) - stroke) / 2f
             drawCircle(p.border, radius = r, style = Stroke(width = stroke))
             val sweep = 360f * (percent.coerceIn(0f, 100f) / 100f)
             drawArc(

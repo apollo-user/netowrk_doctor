@@ -83,7 +83,7 @@ fun WorkbenchScreen() {
 
     val sysMem = remember { NetState.systemMem() }
     val storage = remember { NetState.storage() }
-    val rootState = LocalRoot
+    val rootState = com.wanmu.netdoctor.ui.LocalRoot.current
 
     suspend fun check() {
         checking = true
