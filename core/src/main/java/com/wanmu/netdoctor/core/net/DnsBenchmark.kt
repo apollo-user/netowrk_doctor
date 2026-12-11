@@ -52,6 +52,7 @@ object DnsBenchmark {
         Domain("store.steampowered.com", "游戏"),
     )
 
+    /** 仅国内公共 DNS（按用户要求不含海外节点）。 */
     val SERVERS: List<Server> = listOf(
         // ---- 明文 UDP ----
         Server("阿里 DNS", Proto.UDP, "223.5.5.5"),
@@ -59,21 +60,23 @@ object DnsBenchmark {
         Server("腾讯 DNS", Proto.UDP, "119.29.29.29"),
         Server("百度 DNS", Proto.UDP, "180.76.76.76"),
         Server("114 DNS", Proto.UDP, "114.114.114.114"),
-        Server("Cloudflare(海外)", Proto.UDP, "1.1.1.1"),
-        Server("Google(海外)", Proto.UDP, "8.8.8.8"),
-        Server("Quad9(海外)", Proto.UDP, "9.9.9.9"),
         // ---- DoH ----
         Server("阿里 DoH", Proto.DOH, "https://dns.alidns.com/dns-query"),
         Server("腾讯 DoH", Proto.DOH, "https://doh.pub/dns-query"),
         Server("360 DoH", Proto.DOH, "https://doh.360.cn/dns-query"),
-        Server("Cloudflare DoH(海外)", Proto.DOH, "https://cloudflare-dns.com/dns-query"),
-        Server("Google DoH(海外)", Proto.DOH, "https://dns.google/dns-query"),
         // ---- DoT ----
         Server("阿里 DoT", Proto.DOT, "dns.alidns.com"),
         Server("腾讯 DoT", Proto.DOT, "dot.pub"),
-        Server("Cloudflare DoT(海外)", Proto.DOT, "one.one.one.one"),
-        Server("Google DoT(海外)", Proto.DOT, "dns.google"),
     )
+
+    /**
+     * 把「当前网卡实际在用的 DNS」转成可测服务器（运营商 DNS / 上级路由下发），
+     * 这样跑分里能直接对照「你现在用的这个」和「公共 DNS」谁快。
+     */
+    fun fromSystemDns(ips: List<String>): List<Server> =
+        ips.filter { it.isNotBlank() }
+            .distinct()
+            .mapIndexed { i, ip -> Server(if (i == 0) "运营商 DNS(当前)" else "运营商 DNS(备)", Proto.UDP, ip) }
 
     data class Result(
         val server: Server,

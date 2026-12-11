@@ -30,6 +30,7 @@ import com.wanmu.netdoctor.ui.Chip
 import com.wanmu.netdoctor.ui.EmptyHint
 import com.wanmu.netdoctor.ui.ExportRow
 import com.wanmu.netdoctor.ui.Field
+import com.wanmu.netdoctor.ui.IfaceStore
 import com.wanmu.netdoctor.ui.LocalPalette
 import com.wanmu.netdoctor.ui.LogPanel
 import com.wanmu.netdoctor.ui.Panel
@@ -63,11 +64,17 @@ fun DnsBenchScreen() {
         if (logs.size > 400) logs.removeAt(0)
     }
 
+    // 运营商 DNS 来自所选网卡，运行时取一次；UDP 分组下排在最前面
+    val systemDns = remember(IfaceStore.selectedName) {
+        DnsBenchmark.fromSystemDns(
+            com.wanmu.netdoctor.core.net.NetState.basics(ctx, IfaceStore.selectedName).dns
+        )
+    }
     val chosenServers: List<DnsBenchmark.Server> = when (protoFilter) {
-        1 -> DnsBenchmark.SERVERS.filter { it.proto == DnsBenchmark.Proto.UDP }
+        1 -> systemDns + DnsBenchmark.SERVERS.filter { it.proto == DnsBenchmark.Proto.UDP }
         2 -> DnsBenchmark.SERVERS.filter { it.proto == DnsBenchmark.Proto.DOH }
         3 -> DnsBenchmark.SERVERS.filter { it.proto == DnsBenchmark.Proto.DOT }
-        else -> DnsBenchmark.SERVERS
+        else -> systemDns + DnsBenchmark.SERVERS
     }
 
     val sorted = results.sortedByDescending { it.score }
