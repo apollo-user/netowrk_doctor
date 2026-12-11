@@ -79,6 +79,7 @@ enum class Tool(
     Dhcp(ToolGroup.ANALYSIS, "DHCP 检测", "Discover 探测 · 多服务器告警 · 租约", Icons.Default.Refresh, 'B'),
     Wifi(ToolGroup.ANALYSIS, "WiFi 分析", "2.4G/5G 扫描 · 信号排行 · 信道拥塞", Icons.Default.Notifications, 'A'),
     Protocol(ToolGroup.ANALYSIS, "协议分析", "连接快照 · 服务识别 · 进程 TOP", Icons.Default.MoreVert, 'A'),
+    DnsBench(ToolGroup.ANALYSIS, "DNS 跑分", "UDP / DoH / DoT 公共 DNS 实测 · 延迟与成功率打分", Icons.Default.Refresh, 'A'),
     EdgePort(ToolGroup.ANALYSIS, "终端端口", "LLDP/CDP 邻居 · 定位接入交换机端口", Icons.Default.LocationOn, 'B'),
 
     // 监控运维

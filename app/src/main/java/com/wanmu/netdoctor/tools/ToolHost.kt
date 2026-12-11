@@ -44,6 +44,7 @@ fun ToolHost(tool: Tool) {
         Tool.Dhcp -> DhcpScreen()
         Tool.Wifi -> WifiScreen()
         Tool.Protocol -> ProtocolScreen()
+        Tool.DnsBench -> DnsBenchScreen()
         Tool.EdgePort -> EdgePortScreen()
 
         // 监控运维
